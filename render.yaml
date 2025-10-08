@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: klydor-kakao-skill
+    env: node
+    plan: free
+    runtime: node
+    region: singapore
+    nodeVersion: 20
+    buildCommand: pnpm i && pnpm build
+    startCommand: pnpm start
+    healthCheckPath: /health
+    autoDeploy: true
