@@ -1,7 +1,8 @@
+// filename: src/utils/nlu.ts
 export type Slots = {
-  budget?: number; // KRW
-  startDate?: string; // YYYY-MM-DD
-  endDate?: string;   // YYYY-MM-DD
+  budget?: number;   // KRW
+  start?: string;    // --MM-DD (연도 미지정)
+  end?: string;      // --MM-DD
   persons?: number;
   city?: string;
 };
@@ -17,7 +18,7 @@ export type Intent =
 const cityDict = ['서울','제주','부산','오사카','도쿄','타이베이','파리','로마','홍콩','싱가포르'];
 
 function parseBudget(text: string): number | undefined {
-  // e.g. 80만, 150만원, 1,200,000원, 80만 원
+  // 80만, 150만원, 1,200,000원, 80만 원, 800000 KRW
   const m1 = text.match(/(\d{1,3}(?:[,\d]{0,3})*)(?:\s*)(?:원|KRW)/);
   if (m1) return Number(m1[1].replace(/,/g, ''));
   const m2 = text.match(/(\d{1,3})(?:\s*)만원/);
@@ -34,13 +35,15 @@ function parsePersons(text: string): number | undefined {
 }
 
 function normalizeMD(md: string) {
+  // 11/15 -> --11-15 로 정규화 (연도 미지정)
   const [mm, dd] = md.split(/[./-]/).map(s => s.padStart(2, '0'));
-  return f"--{mm}-{dd}";
+  return `--${mm}-${dd}`;
 }
 
 function parseDateRange(text: string): { start?: string; end?: string } {
-  // 11/15–11/18, 11.15~11.18 등
-  const m = text.match(/(\d{1,2}[./-]\d{1,2})\s*[–~~-]\s*(\d{1,2}[./-]\d{1,2})/);
+  // 11/15–11/18, 11.15~11.18, 11-15 - 11-18 허용
+  // 인코딩 이슈 방지: en/em dash는 \u2013, \u2014 사용
+  const m = text.match(/(\d{1,2}[./-]\d{1,2})\s*(?:\u2013|\u2014|~|-)\s*(\d{1,2}[./-]\d{1,2})/);
   if (m) {
     return { start: normalizeMD(m[1]), end: normalizeMD(m[2]) };
   }
@@ -54,11 +57,11 @@ function parseCity(text: string): string | undefined {
   return undefined;
 }
 
-export function detectIntent(utteranceRaw?: string): { intent: Intent; slots: any } {
+export function detectIntent(utteranceRaw?: string): { intent: Intent; slots: Slots } {
   const utterance = (utteranceRaw || '').trim();
   const low = utterance.toLowerCase();
 
-  const slots: any = {
+  const slots: Slots = {
     budget: parseBudget(utterance),
     persons: parsePersons(utterance),
     city: parseCity(utterance),
@@ -72,6 +75,7 @@ export function detectIntent(utteranceRaw?: string): { intent: Intent; slots: an
   if (low.match(/예산|맞춤|견적/)) return { intent: 'budget', slots };
   if (low.length === 0 || low.match(/도움|가이드|메뉴|처음|시작/)) return { intent: 'help', slots };
 
+  // 슬롯 일부만 언급해도 예산맞춤으로 라우팅
   if (slots.budget || slots.start || slots.end || slots.persons) return { intent: 'budget', slots };
 
   return { intent: 'help', slots };
